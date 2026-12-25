@@ -248,7 +248,7 @@ mod tests {
     #![allow(clippy::unwrap_used, reason = "tests fail loudly")]
 
     use std::cell::RefCell;
-    use std::io::{Read as _, Write as _};
+    use std::io::{self, Read as _, Write as _};
     use std::net::TcpStream;
     use std::rc::Rc;
 
@@ -364,6 +364,189 @@ mod tests {
         }
     }
 
+    struct Raw {
+        response: Vec<u8>,
+        error: Option<io::ErrorKind>,
+    }
+
+    impl Transport for Raw {
+        fn transact(&mut self, _command: &[u8]) -> io::Result<Vec<u8>> {
+            match self.error {
+                Some(kind) => Err(io::Error::from(kind)),
+                None => Ok(self.response.clone()),
+            }
+        }
+    }
+
+    fn create_error(response: Vec<u8>, error: Option<io::ErrorKind>) -> TpmError {
+        match Primary::create(Raw { response, error }, &[0; 32]) {
+            Err(error) => error,
+            Ok(_) => panic!("expected create to fail"),
+        }
+    }
+
+    fn sign_error(response: Vec<u8>, error: Option<io::ErrorKind>) -> TpmError {
+        let mut primary = Primary {
+            transport: Raw { response, error },
+            handle: 0x8000_0000,
+            public: [0; 64],
+        };
+        match primary.sign(&[0; 32]) {
+            Err(error) => error,
+            Ok(_) => panic!("expected sign to fail"),
+        }
+    }
+
+    fn failed_response(code: u32) -> Vec<u8> {
+        let mut out = Vec::new();
+        put_u16(&mut out, ST_SESSIONS);
+        put_u32(&mut out, 10);
+        put_u32(&mut out, code);
+        out
+    }
+
+    fn public_prefix() -> Vec<u8> {
+        let mut public = template(&[0; 32]);
+        public.truncate(public.len() - 36);
+        public
+    }
+
+    fn public_for_curve(curve: u16) -> Vec<u8> {
+        let mut public = public_prefix();
+        let curve_offset = public.len() - 4;
+        public[curve_offset..curve_offset + 2].copy_from_slice(&curve.to_be_bytes());
+        put_sized(&mut public, &[1; 32]);
+        put_sized(&mut public, &[2; 32]);
+        public
+    }
+
+    fn create_reply(public: Vec<u8>) -> Vec<u8> {
+        let mut params = Vec::new();
+        put_sized(&mut params, &public);
+        let mut body = Vec::new();
+        put_u32(&mut body, 0x8000_0001);
+        put_u32(&mut body, u32::try_from(params.len()).unwrap());
+        body.extend_from_slice(&params);
+        let mut out = Vec::new();
+        put_u16(&mut out, ST_SESSIONS);
+        put_u32(&mut out, u32::try_from(10 + body.len()).unwrap());
+        put_u32(&mut out, 0);
+        out.extend_from_slice(&body);
+        out
+    }
+
+    fn sign_reply(alg: u16, hash: u16, r: &[u8], s: &[u8]) -> Vec<u8> {
+        let mut params = Vec::new();
+        put_u16(&mut params, alg);
+        put_u16(&mut params, hash);
+        put_sized(&mut params, r);
+        put_sized(&mut params, s);
+        respond(&[], &params)
+    }
+
+    #[test]
+    fn malformed_create_responses_are_rejected() {
+        assert!(matches!(
+            create_error(Vec::new(), None),
+            TpmError::Malformed("truncated")
+        ));
+
+        let mut wrong_size = Vec::new();
+        put_u16(&mut wrong_size, ST_SESSIONS);
+        put_u32(&mut wrong_size, 11);
+        put_u32(&mut wrong_size, 0);
+        assert!(matches!(
+            create_error(wrong_size, None),
+            TpmError::Malformed("size does not match")
+        ));
+
+        assert!(matches!(
+            create_error(failed_response(0x123), None),
+            TpmError::Code(0x123)
+        ));
+        assert!(matches!(
+            create_error(failed_response(0), None),
+            TpmError::Malformed("truncated")
+        ));
+        assert!(matches!(
+            create_error(Vec::new(), Some(io::ErrorKind::ConnectionReset)),
+            TpmError::Io(_)
+        ));
+    }
+
+    #[test]
+    fn create_rejects_malformed_public_keys() {
+        let mut not_ecc = public_for_curve(ECC_NIST_P256);
+        not_ecc[..2].copy_from_slice(&1u16.to_be_bytes());
+        assert!(matches!(
+            create_error(create_reply(not_ecc), None),
+            TpmError::Malformed("key is not ECC")
+        ));
+
+        let wrong_curve = public_for_curve(ECC_NIST_P256.wrapping_add(1));
+        assert!(matches!(
+            create_error(create_reply(wrong_curve), None),
+            TpmError::Malformed("key is not on P-256")
+        ));
+
+        let mut oversized = public_prefix();
+        put_sized(&mut oversized, &[1; 33]);
+        put_sized(&mut oversized, &[2; 32]);
+        assert!(matches!(
+            create_error(create_reply(oversized), None),
+            TpmError::Malformed("value is longer than 32 bytes")
+        ));
+
+        let mut truncated = public_prefix();
+        put_sized(&mut truncated, &[1; 32]);
+        assert!(matches!(
+            create_error(create_reply(truncated), None),
+            TpmError::Malformed("truncated")
+        ));
+    }
+
+    #[test]
+    fn malformed_sign_responses_are_rejected() {
+        assert!(matches!(
+            sign_error(Vec::new(), None),
+            TpmError::Malformed("truncated")
+        ));
+        assert!(matches!(
+            sign_error(failed_response(0x2ff), None),
+            TpmError::Code(0x2ff)
+        ));
+        assert!(matches!(
+            sign_error(sign_reply(ALG_NULL, ALG_SHA256, &[1; 32], &[2; 32]), None),
+            TpmError::Malformed("signature is not ECDSA with SHA-256")
+        ));
+        assert!(matches!(
+            sign_error(sign_reply(ALG_ECDSA, ALG_NULL, &[1; 32], &[2; 32]), None),
+            TpmError::Malformed("signature is not ECDSA with SHA-256")
+        ));
+        assert!(matches!(
+            sign_error(sign_reply(ALG_ECDSA, ALG_SHA256, &[1; 33], &[2; 32]), None),
+            TpmError::Malformed("value is longer than 32 bytes")
+        ));
+        assert!(matches!(
+            sign_error(sign_reply(ALG_ECDSA, ALG_SHA256, &[1; 32], &[2; 33]), None),
+            TpmError::Malformed("value is longer than 32 bytes")
+        ));
+
+        let mut params = Vec::new();
+        put_u16(&mut params, ALG_ECDSA);
+        put_u16(&mut params, ALG_SHA256);
+        put_u16(&mut params, 2);
+        params.push(1);
+        assert!(matches!(
+            sign_error(respond(&[], &params), None),
+            TpmError::Malformed("truncated")
+        ));
+        assert!(matches!(
+            sign_error(Vec::new(), Some(io::ErrorKind::BrokenPipe)),
+            TpmError::Io(_)
+        ));
+    }
+
     struct Swtpm(TcpStream);
 
     impl Transport for Swtpm {
@@ -391,6 +574,7 @@ mod tests {
         let mut again = Primary::create(connect(), &[42; 32]).unwrap();
         assert_eq!(again.public(), public);
         check(&mut again, b"again");
+        drop(again);
         let other = Primary::create(connect(), &[43; 32]).unwrap();
         assert_ne!(other.public(), public);
     }

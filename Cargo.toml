@@ -17,7 +17,6 @@ include = [
     "Cargo.lock",
     "LICENSE",
     "README.md",
-    "RATIONALE.md",
 ]
 keywords = ["dpop", "p256", "secure-enclave", "tpm", "hardware"]
 categories = ["authentication", "cryptography", "hardware-support"]

@@ -207,12 +207,62 @@ fn public_key(key: &Owned) -> Result<[u8; 64], String> {
         return Err(describe(error, "could not export the public key"));
     }
     let bytes = unsafe { CFData::wrap_under_create_rule(bytes) };
-    match bytes.bytes() {
+    parse_public_key(bytes.bytes())
+}
+
+fn parse_public_key(bytes: &[u8]) -> Result<[u8; 64], String> {
+    match bytes {
         [0x04, rest @ ..] if rest.len() == 64 => {
             let mut out = [0u8; 64];
             out.copy_from_slice(rest);
             Ok(out)
         }
         _ => Err("the public key is not an uncompressed P-256 point".to_owned()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests fail loudly")]
+
+    use super::*;
+
+    #[test]
+    fn parses_only_uncompressed_p256_points() {
+        let mut valid = vec![0x04];
+        valid.extend(1..=64u8);
+        let mut expected = [0u8; 64];
+        expected.copy_from_slice(&valid[1..]);
+        assert_eq!(parse_public_key(&valid).unwrap(), expected);
+
+        for bad in [&[][..], &[0x04; 64][..], &[0x04; 66][..], &[0x05; 65][..]] {
+            assert!(parse_public_key(bad).is_err());
+        }
+
+        let mut wrong_prefix = valid;
+        wrong_prefix[0] = 0x03;
+        assert!(parse_public_key(&wrong_prefix).is_err());
+    }
+
+    #[test]
+    fn malformed_reference_is_failed() {
+        for reference in [&[][..], &[0][..], &[0xff; 64][..]] {
+            assert!(matches!(open(reference), Err(Error::Failed(_))));
+        }
+    }
+
+    #[test]
+    fn delete_is_noop() {
+        for reference in [&[][..], &[1, 2, 3][..]] {
+            assert!(delete(reference).is_ok());
+        }
+    }
+
+    #[test]
+    fn describe_without_error_uses_action() {
+        assert_eq!(
+            describe(ptr::null_mut(), "could not sign"),
+            "could not sign"
+        );
     }
 }

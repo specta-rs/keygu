@@ -97,7 +97,11 @@ fn check(status: i32, action: &str) -> Result<(), String> {
 fn key_name(reference: &[u8]) -> Result<&str, Error> {
     std::str::from_utf8(reference)
         .ok()
-        .filter(|name| name.starts_with(NAME_PREFIX))
+        .filter(|name| {
+            name.strip_prefix(NAME_PREFIX).is_some_and(|hex| {
+                hex.len() == 32 && hex.bytes().all(|byte| byte.is_ascii_hexdigit())
+            })
+        })
         .ok_or_else(|| Error::Failed("the stored TPM key name is invalid".to_owned()))
 }
 
@@ -223,11 +227,87 @@ fn parse_public_blob(blob: &[u8]) -> Result<[u8; 64], String> {
 mod tests {
     use super::*;
 
+    fn valid_blob(data: &[u8]) -> Vec<u8> {
+        let mut blob = Vec::new();
+        blob.extend_from_slice(&BCRYPT_ECDSA_PUBLIC_P256_MAGIC.to_le_bytes());
+        blob.extend_from_slice(&32u32.to_le_bytes());
+        blob.extend_from_slice(data);
+        blob
+    }
+
     #[test]
     fn missing_key_statuses_are_treated_as_deleted() {
         assert!(is_missing_key(NTE_BAD_KEYSET));
         assert!(is_missing_key(NTE_NO_KEY));
         assert!(is_missing_key(NTE_NOT_FOUND));
         assert!(!is_missing_key(0));
+    }
+
+    #[test]
+    fn check_reports_success_and_encodes_failures() {
+        assert_eq!(check(0, "the TPM could not sign"), Ok(()));
+        assert_eq!(
+            check(0x0000_012f, "the TPM could not sign"),
+            Err("the TPM could not sign (0x0000012f)".to_owned())
+        );
+    }
+
+    #[test]
+    fn key_name_accepts_only_prefixed_32_hex_digits() {
+        let valid = format!("{NAME_PREFIX}{}", "a1".repeat(16));
+        assert_eq!(key_name(valid.as_bytes()), Ok(valid.as_str()));
+        let upper = format!("{NAME_PREFIX}{}", "A1".repeat(16));
+        assert_eq!(key_name(upper.as_bytes()), Ok(upper.as_str()));
+
+        let short = format!("{NAME_PREFIX}{}", "a".repeat(31));
+        let long = format!("{NAME_PREFIX}{}", "a".repeat(33));
+        let non_hex = format!("{NAME_PREFIX}{}g", "a".repeat(31));
+        for bad in [
+            Vec::new(),
+            b"mttx-dpop-".to_vec(),
+            short.into_bytes(),
+            long.into_bytes(),
+            non_hex.into_bytes(),
+            b"other-dpop-00000000000000000000000000000000".to_vec(),
+            vec![0xff; 42],
+        ] {
+            assert!(matches!(key_name(&bad), Err(Error::Failed(_))));
+        }
+    }
+
+    #[test]
+    fn wide_encodes_utf16_with_a_nul_terminator() {
+        assert_eq!(wide("keygu"), [107, 101, 121, 103, 117, 0]);
+        assert_eq!(wide(""), [0]);
+    }
+
+    #[test]
+    fn parses_only_well_formed_p256_public_blobs() {
+        let data: Vec<u8> = (0..64).collect();
+        let valid = valid_blob(&data);
+        let mut expected = [0u8; 64];
+        expected.copy_from_slice(&data);
+        assert_eq!(parse_public_blob(&valid), Ok(expected));
+
+        let mut wrong_magic = valid.clone();
+        wrong_magic[0] ^= 1;
+        let mut wrong_length = valid.clone();
+        wrong_length[4..8].copy_from_slice(&31u32.to_le_bytes());
+        let mut trailing = valid.clone();
+        trailing.push(0);
+        assert!(parse_public_blob(&wrong_magic).is_err());
+        assert!(parse_public_blob(&wrong_length).is_err());
+        assert!(parse_public_blob(&trailing).is_err());
+        assert!(parse_public_blob(&valid[..71]).is_err());
+        assert!(parse_public_blob(&valid[..8]).is_err());
+        assert!(parse_public_blob(&[]).is_err());
+    }
+
+    #[test]
+    fn malformed_reference_fails_before_touching_the_tpm() {
+        for bad in [&[][..], b"bad".as_slice(), b"mttx-dpop-0000".as_slice()] {
+            assert!(matches!(open(bad), Err(Error::Failed(_))));
+            assert!(matches!(delete(bad), Err(Error::Failed(_))));
+        }
     }
 }

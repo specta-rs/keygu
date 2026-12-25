@@ -655,9 +655,87 @@ mod tests {
     }
 
     #[test]
+    fn protection_names_and_error_display_are_stable() {
+        assert_eq!(Protection::SecureEnclave.name(), "secure-enclave");
+        assert_eq!(Protection::Tpm.name(), "tpm");
+        let unavailable = Error::Unavailable("no hardware".to_owned());
+        assert_eq!(unavailable.to_string(), "no hardware");
+        assert_eq!(unavailable.clone(), unavailable);
+        assert!(std::error::Error::source(&unavailable).is_none());
+        let failed = Error::Failed("bad key".to_owned());
+        assert_eq!(failed.to_string(), "bad key");
+        assert_eq!(failed.clone(), failed);
+        assert!(std::error::Error::source(&failed).is_none());
+    }
+
+    #[test]
+    fn malformed_der_signatures_are_failed_errors() {
+        for der in [
+            &[][..],
+            &[0x30][..],
+            &[0x30, 0x00][..],
+            &[0x30, 0x06, 0x02][..],
+            &[0xff; 8][..],
+        ] {
+            assert!(matches!(signature_from_der(der), Err(Error::Failed(_))));
+        }
+    }
+
+    #[test]
+    fn out_of_range_and_zero_scalars_are_rejected() {
+        let zero = [0u8; 32];
+        let max = [0xff; 32];
+        for (r, s) in [(zero, max), (max, zero), (zero, zero), (max, max)] {
+            assert!(matches!(
+                signature_from_scalars(&r, &s),
+                Err(Error::Failed(_))
+            ));
+        }
+    }
+
+    #[test]
+    fn left_pad_pads_and_rejects_oversized_values() {
+        assert_eq!(left_pad(&[]).unwrap(), [0; 32]);
+        let padded = left_pad(&[1]).unwrap();
+        assert_eq!(padded[..31], [0; 31]);
+        assert_eq!(padded[31], 1);
+        assert_eq!(left_pad(&[9; 32]).unwrap(), [9; 32]);
+        assert!(matches!(left_pad(&[0; 33]), Err(Error::Failed(_))));
+    }
+
+    #[test]
+    fn wrong_protection_is_unavailable_to_open_and_ok_to_delete() {
+        for protection in [Protection::SecureEnclave, Protection::Tpm] {
+            if platform_protection() != Some(protection) {
+                assert!(matches!(
+                    HardwareKey::open(protection, b"reference"),
+                    Err(Error::Unavailable(_))
+                ));
+                assert!(delete(protection, b"reference").is_ok());
+                assert!(delete(protection, b"reference").is_ok());
+            }
+        }
+    }
+
+    #[test]
+    fn malformed_reference_on_current_platform_is_failed() {
+        if let Some(protection) = platform_protection() {
+            for reference in [&[][..], &[0][..], b"not a valid reference"] {
+                assert!(matches!(
+                    HardwareKey::open(protection, reference),
+                    Err(Error::Failed(_))
+                ));
+            }
+        }
+    }
+
+    #[test]
     #[ignore = "needs this machine's key hardware"]
     fn hardware_key_signs_reopens_and_verifies() {
         let key = HardwareKey::create(&[7; 32]).unwrap();
+        let debug = format!("{key:?}");
+        assert!(debug.contains("HardwareKey"));
+        assert!(!debug.contains("reference"));
         let digest: [u8; 32] = Sha256::digest(b"mattrax").into();
         let signature = Signature::from_slice(&key.sign_digest(&digest).unwrap()).unwrap();
         verifying(key.public_key())

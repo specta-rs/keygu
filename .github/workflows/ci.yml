@@ -44,11 +44,34 @@ jobs:
         if: runner.os == 'Linux'
         run: cargo clippy --all-targets --locked -- -D warnings
 
-      - name: Build
-        run: cargo build --locked
+      - name: Build all targets
+        run: cargo build --locked --all-targets
 
-      - name: Test
-        run: cargo test --locked
+      - name: Install swtpm
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends swtpm
+
+      - name: Test Linux TPM protocol against swtpm
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          state="$RUNNER_TEMP/swtpm-state"
+          mkdir -p "$state"
+          swtpm socket --tpm2 --tpmstate dir="$state" \
+            --server type=tcp,port=2321 --ctrl type=tcp,port=2322 \
+            --flags not-need-init,startup-clear &
+          tpm_pid=$!
+          trap 'kill "$tpm_pid" 2>/dev/null || true' EXIT
+          sleep 1
+          kill -0 "$tpm_pid"
+          cargo test --locked -- --ignored --exact tpm::tests::a_real_tpm_derives_the_same_key_and_signs
+
+      - name: Test all targets
+        run: cargo test --locked --all-targets
+
+      - name: Doc tests
+        run: cargo test --locked --doc
 
       - name: Docs
         if: runner.os == 'Linux'
@@ -71,4 +94,4 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Check
-        run: cargo +1.88 check --locked
+        run: cargo +1.88 check --all-targets --locked

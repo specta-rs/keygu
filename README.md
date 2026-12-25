@@ -35,7 +35,7 @@ let signature = key.sign_digest(&digest)?;        // raw low-s r || s, ES256-rea
 | Signature output | Raw `r \|\| s`, low `s`, over your digest | DER over a message it hashes | Raw `r \|\| s`, low `s`, over your digest |
 | Also does | Signing only | Encryption, memory protection, software fallback | Signing only |
 
-Choose `hardware-enclave` if you want encryption or a software fallback and can build on macOS with Xcode. Choose `keygu` if you want a small signing-only API that builds anywhere. See [RATIONALE.md](RATIONALE.md) for the full evaluation of `hardware-enclave` 0.2.10 and `hw-signer` 0.1.0-pre.5.
+Choose `hardware-enclave` if you want encryption or a software fallback and can build on macOS with Xcode. Choose `keygu` if you want a small signing-only API that builds anywhere.
 
 ### Limitations
 
