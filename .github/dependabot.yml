@@ -1,11 +1,17 @@
 version: 2
 
+multi-ecosystem-groups:
+  keygu-deps:
+    schedule:
+      interval: "weekly"
+
 updates:
-  - package-ecosystem: cargo
-    directory: /
-    schedule:
-      interval: weekly
-  - package-ecosystem: github-actions
-    directory: /
-    schedule:
-      interval: weekly
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    multi-ecosystem-group: "keygu-deps"
+    patterns: ["*"]
+
+  - package-ecosystem: "cargo"
+    directory: "/"
+    multi-ecosystem-group: "keygu-deps"
+    patterns: ["*"]
