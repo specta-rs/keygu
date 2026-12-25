@@ -30,4 +30,5 @@ security-framework-sys = "2.17"
 windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
 
 [dev-dependencies]
+getrandom = "0.4"
 sha2 = "0.11"

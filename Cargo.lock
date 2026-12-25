@@ -208,18 +208,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "keygu"
-version = "0.1.0"
-dependencies = [
- "core-foundation",
- "core-foundation-sys",
- "p256",
- "security-framework-sys",
- "sha2",
- "windows-sys",
-]
-
-[[package]]
 name = "hmac"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -237,6 +225,19 @@ dependencies = [
  "subtle",
  "typenum",
  "zeroize",
+]
+
+[[package]]
+name = "keygu"
+version = "0.1.0"
+dependencies = [
+ "core-foundation",
+ "core-foundation-sys",
+ "getrandom",
+ "p256",
+ "security-framework-sys",
+ "sha2",
+ "windows-sys",
 ]
 
 [[package]]

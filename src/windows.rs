@@ -1,5 +1,6 @@
 use std::ptr;
 
+use windows_sys::Win32::Foundation::{NTE_BAD_KEYSET, NTE_NO_KEY, NTE_NOT_FOUND};
 use windows_sys::Win32::Security::Cryptography::{
     BCRYPT_ECCPUBLIC_BLOB, BCRYPT_ECDSA_P256_ALGORITHM, BCRYPT_ECDSA_PUBLIC_P256_MAGIC,
     MS_PLATFORM_CRYPTO_PROVIDER, NCRYPT_SILENT_FLAG, NCryptCreatePersistedKey, NCryptDeleteKey,
@@ -59,10 +60,30 @@ impl Key {
 }
 
 pub fn delete(reference: &[u8]) -> Result<(), Error> {
-    let mut created = open(reference)?;
-    let key = std::mem::replace(&mut created.key.key.0, 0);
+    let name = key_name(reference)?;
+    let provider = provider()?;
+    let wide_name = wide(name);
+    let mut key = Handle(0);
+    let status = unsafe {
+        NCryptOpenKey(
+            provider.0,
+            &mut key.0,
+            wide_name.as_ptr(),
+            0,
+            NCRYPT_SILENT_FLAG,
+        )
+    };
+    if is_missing_key(status) {
+        return Ok(());
+    }
+    check(status, "the TPM could not open the key").map_err(Error::Failed)?;
+    let key = std::mem::replace(&mut key.0, 0);
     let status = unsafe { NCryptDeleteKey(key, NCRYPT_SILENT_FLAG) };
     check(status, "the TPM could not delete the key").map_err(Error::Failed)
+}
+
+fn is_missing_key(status: i32) -> bool {
+    matches!(status, NTE_BAD_KEYSET | NTE_NO_KEY | NTE_NOT_FOUND)
 }
 
 fn check(status: i32, action: &str) -> Result<(), String> {
@@ -71,6 +92,13 @@ fn check(status: i32, action: &str) -> Result<(), String> {
     } else {
         Err(format!("{action} (0x{:08x})", status.cast_unsigned()))
     }
+}
+
+fn key_name(reference: &[u8]) -> Result<&str, Error> {
+    std::str::from_utf8(reference)
+        .ok()
+        .filter(|name| name.starts_with(NAME_PREFIX))
+        .ok_or_else(|| Error::Failed("the stored TPM key name is invalid".to_owned()))
 }
 
 fn wide(value: &str) -> Vec<u16> {
@@ -124,10 +152,7 @@ pub fn create(seed: &[u8; 32]) -> Result<Created, Error> {
 }
 
 pub fn open(reference: &[u8]) -> Result<Created, Error> {
-    let name = std::str::from_utf8(reference)
-        .ok()
-        .filter(|name| name.starts_with(NAME_PREFIX))
-        .ok_or_else(|| Error::Failed("the stored TPM key name is invalid".to_owned()))?;
+    let name = key_name(reference)?;
     let provider = provider()?;
     let wide_name = wide(name);
     let mut key = Handle(0);
@@ -192,4 +217,17 @@ fn parse_public_blob(blob: &[u8]) -> Result<[u8; 64], String> {
     let mut out = [0u8; 64];
     out.copy_from_slice(&blob[8..]);
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_key_statuses_are_treated_as_deleted() {
+        assert!(is_missing_key(NTE_BAD_KEYSET));
+        assert!(is_missing_key(NTE_NO_KEY));
+        assert!(is_missing_key(NTE_NOT_FOUND));
+        assert!(!is_missing_key(0));
+    }
 }
