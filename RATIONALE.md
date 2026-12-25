@@ -1,4 +1,4 @@
-# Why hardware-key is a separate crate
+# Why keygu is a separate crate
 
 This crate is extracted from Mattrax's in-tree `mttx-hardware-key`. On
 2026-12-25 we evaluated replacing it with the two closest crates.io options:

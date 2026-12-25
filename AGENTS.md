@@ -1,4 +1,4 @@
-# hardware-key
+# keygu
 
 Hardware-held P-256 keys for DPoP: the Secure Enclave on macOS and TPM 2.0 on Windows and Linux.
 

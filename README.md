@@ -1,4 +1,4 @@
-# hardware-key
+# keygu
 
 Hardware-held P-256 keys for DPoP: the macOS Secure Enclave and TPM 2.0 on Windows and Linux.
 
@@ -18,9 +18,9 @@ A key never leaves the hardware. What is stored is a reference that only the sam
 ## Usage
 
 ```rust
-use hardware_key::HardwareKey;
+use keygu::HardwareKey;
 
-fn example(seed: &[u8; 32], digest: &[u8; 32]) -> Result<(), hardware_key::Error> {
+fn example(seed: &[u8; 32], digest: &[u8; 32]) -> Result<(), keygu::Error> {
     let key = HardwareKey::create(seed)?;
     let reference = key.reference().to_vec();
     let signature = key.sign_digest(digest)?;
@@ -28,7 +28,7 @@ fn example(seed: &[u8; 32], digest: &[u8; 32]) -> Result<(), hardware_key::Error
     let reopened = HardwareKey::open(key.protection(), &reference)?;
     assert_eq!(reopened.public_key(), key.public_key());
 
-    hardware_key::delete(key.protection(), &reference)
+    keygu::delete(key.protection(), &reference)
 }
 ```
 
@@ -47,7 +47,7 @@ The unit tests use a fake TPM transport on every platform. Two tests are ignored
 
 ## Releasing
 
-Publishing to [crates.io](https://crates.io/crates/hardware-key) uses [crates.io trusted publishing](https://crates.io/docs/trusted-publishing): the `release` workflow exchanges its GitHub OIDC identity for a short-lived crates.io token, so no long-lived `CARGO_REGISTRY_TOKEN` is stored in this repository or in Actions secrets.
+Publishing to [crates.io](https://crates.io/crates/keygu) uses [crates.io trusted publishing](https://crates.io/docs/trusted-publishing): the `release` workflow exchanges its GitHub OIDC identity for a short-lived crates.io token, so no long-lived `CARGO_REGISTRY_TOKEN` is stored in this repository or in Actions secrets.
 
 **One-time setup** — after the crate name is final and before the first automated release:
 
@@ -62,7 +62,7 @@ Publishing to [crates.io](https://crates.io/crates/hardware-key) uses [crates.io
    | Field | Value |
    | --- | --- |
    | Owner | `specta-rs` |
-   | Repository | `hardware-key` |
+   | Repository | `keygu` |
    | Workflow filename | `release.yml` |
    | Environment | `release` |
 

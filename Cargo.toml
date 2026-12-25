@@ -1,11 +1,11 @@
 [package]
-name = "hardware-key"
+name = "keygu"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
 license = "MIT"
 description = "Hardware-held P-256 keys for DPoP: Secure Enclave and TPM 2.0"
-repository = "https://github.com/specta-rs/hardware-key"
+repository = "https://github.com/specta-rs/keygu"
 readme = "README.md"
 keywords = ["dpop", "p256", "secure-enclave", "tpm", "hardware"]
 categories = ["authentication", "cryptography"]

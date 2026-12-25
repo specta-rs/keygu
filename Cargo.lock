@@ -208,7 +208,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "hardware-key"
+name = "keygu"
 version = "0.1.0"
 dependencies = [
  "core-foundation",

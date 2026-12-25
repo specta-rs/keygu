@@ -8,7 +8,7 @@ name: release
 # These four values must match the trusted publisher configured on crates.io, or
 # the token exchange is refused:
 #   owner        specta-rs
-#   repository   hardware-key
+#   repository   keygu
 #   workflow     release.yml
 #   environment  release
 on:
@@ -46,7 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           version="$(cargo metadata --no-deps --format-version 1 \
-            | jq -r '.packages[] | select(.name == "hardware-key") | .version')"
+            | jq -r '.packages[] | select(.name == "keygu") | .version')"
           if [ "v$version" != "$GITHUB_REF_NAME" ]; then
             echo "::error::tag $GITHUB_REF_NAME does not match the Cargo.toml version v$version"
             exit 1
