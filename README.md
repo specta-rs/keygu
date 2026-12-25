@@ -2,6 +2,8 @@
 
 Hardware-held P-256 keys for DPoP: the macOS Secure Enclave and TPM 2.0 on Windows and Linux.
 
+See [RATIONALE.md](RATIONALE.md) for why this crate exists alongside `hardware-enclave` and `hw-signer`.
+
 A key never leaves the hardware. What is stored is a reference that only the same machine's hardware can use: the Secure Enclave's wrapped key on macOS, the CNG key name on Windows, and the primary key template's unique value on Linux. Signing never prompts.
 
 ## Platform support
