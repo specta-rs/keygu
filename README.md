@@ -103,23 +103,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 4. **Sign and verify.** `key.sign_digest(&digest)` signs a SHA-256 digest; verify against `key.public_key()`.
 5. **Delete.** `keygu::delete(protection, &reference)` retires the key. It succeeds if the key is already gone. Windows keeps keys in the TPM until deleted, so always call it.
 
-## API overview
-
-| Item | What it does |
-| --- | --- |
-| `HardwareKey::create(&[u8; 32])` | Creates a key in this machine's hardware. |
-| `HardwareKey::open(Protection, &[u8])` | Reopens a key from its stored reference. |
-| `HardwareKey::protection()` | The `Protection` holding the key. |
-| `HardwareKey::reference()` | Opaque bytes to persist. |
-| `HardwareKey::public_key()` | `x \|\| y`, 64 bytes, no `0x04` prefix. |
-| `HardwareKey::sign_digest(&[u8; 32])` | ECDSA `r \|\| s`, 64 bytes, low `s`. |
-| `keygu::delete(Protection, &[u8])` | Deletes a key; idempotent. |
-| `keygu::platform_protection()` | The hardware this platform uses, or `None`. |
-| `Protection` | `SecureEnclave` or `Tpm`; `name()` gives a stable string. |
-| `Error` | `Unavailable(String)`: no usable hardware. `Failed(String)`: the hardware refused. |
-
-`Protection` and `Error` are `#[non_exhaustive]`, so matches on them need a wildcard arm. Full documentation is on [docs.rs](https://docs.rs/keygu).
-
 ## Examples
 
 | Example | Shows |
@@ -137,25 +120,6 @@ cargo run --example persist -- delete key.bin
 ```
 
 The examples exit with a message, not a panic, when the hardware is unavailable, and delete the keys they create.
-
-## Security and portability notes
-
-- **References are opaque and device-local.** Store them as returned. Don't parse them or rely on their length or format; they differ per platform and may change.
-- **References still deserve care.** They are useless off the machine, but anyone who holds one and can use this machine's key hardware as the same user can sign with the key.
-- **Debug output is redacted.** `HardwareKey`'s `Debug` shows only its `Protection`.
-- **Error messages are for people**, not a stable format. Match on the variant instead.
-- **Signing is silent**: there is no user-presence check, so an attacker running code as the same user can sign. Hardware keys stop keys from being copied off the machine, not from being used on it.
-
-## Testing
-
-```sh
-cargo test
-```
-
-The unit tests use a fake TPM transport, so they pass on any machine. Two tests are ignored unless the hardware is available:
-
-- `hardware_key_signs_reopens_and_verifies` needs this machine's Secure Enclave or TPM: `cargo test -- --ignored hardware_key`.
-- `a_real_tpm_derives_the_same_key_and_signs` needs [`swtpm`](https://github.com/stefanberger/swtpm) listening on `127.0.0.1:2321`.
 
 ## License
 

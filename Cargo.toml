@@ -6,9 +6,23 @@ rust-version = "1.88"
 license = "MIT"
 description = "Hardware-held P-256 keys for DPoP: Secure Enclave and TPM 2.0"
 repository = "https://github.com/specta-rs/keygu"
+documentation = "https://docs.rs/keygu"
 readme = "README.md"
+publish = ["crates-io"]
+include = [
+    "src/**",
+    "examples/**",
+    "Cargo.toml",
+    "Cargo.lock",
+    "LICENSE",
+    "README.md",
+    "RATIONALE.md",
+]
 keywords = ["dpop", "p256", "secure-enclave", "tpm", "hardware"]
-categories = ["authentication", "cryptography"]
+categories = ["authentication", "cryptography", "hardware-support"]
+
+[package.metadata.docs.rs]
+all-features = true
 
 [lints.rust]
 unsafe_code = "deny"

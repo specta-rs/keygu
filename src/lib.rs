@@ -95,6 +95,22 @@
 //!   32 big-endian bytes each, without the SEC1 `0x04` prefix. Prepend `0x04`
 //!   for SEC1, or base64url each half for a JWK's `x` and `y`.
 //!
+//! # Security
+//!
+//! - The private key never leaves the Secure Enclave or TPM and cannot be
+//!   exported. Hardware protects the key from being copied to another machine,
+//!   not from use by code running as the same user.
+//! - Signing is silent: there is no biometric, password, PIN or user-presence
+//!   check. Authenticate and authorise callers in your application before
+//!   asking for a signature.
+//! - A reference is device-local but bearer-like: anyone who has it and can
+//!   use this machine's hardware as the same user can sign with the key.
+//!   Store and log it with the same care as a credential.
+//! - [`HardwareKey::create`] requires fresh CSPRNG seed bytes for every key;
+//!   on Linux the seed is what the TPM derives the key from.
+//! - There is no software fallback: missing or unusable hardware returns
+//!   [`Error::Unavailable`] instead of silently weakening to a software key.
+//!
 //! # Errors
 //!
 //! Every fallible call returns [`Error`]. [`Error::Unavailable`] means this
@@ -270,6 +286,13 @@ impl std::error::Error for Error {}
 /// [`HardwareKey::create`] or [`HardwareKey::open`]. Dropping it releases the
 /// handle but keeps the key; use [`delete`] to remove the key.
 ///
+/// # Security
+///
+/// Hardware prevents the private key from being exported or copied to another
+/// machine; it does not check user presence or stop code running as the same
+/// user from signing. Keep the reference private and authenticate callers in
+/// your application.
+///
 /// The [`Debug`](fmt::Debug) output shows only the [`Protection`]; it omits the
 /// reference and public key so they don't end up in logs.
 ///
@@ -316,15 +339,17 @@ pub(crate) struct Created {
 impl HardwareKey {
     /// Creates a new key in this machine's key hardware.
     ///
+    /// On Windows the key is persisted in the TPM until [`delete`]d; on macOS
+    /// and Linux nothing is stored in the hardware and the reference alone
+    /// identifies the key.
+    ///
+    /// # Security
+    ///
     /// `seed` must be 32 bytes from a cryptographically secure random source,
     /// fresh for every key: never reuse a seed or derive it from guessable
     /// data. Depending on the platform it is ignored (macOS), names the
     /// persisted key (Windows), or is the value the TPM derives the key from
     /// (Linux), so a reused seed can collide with or reproduce another key.
-    ///
-    /// On Windows the key is persisted in the TPM until [`delete`]d; on macOS
-    /// and Linux nothing is stored in the hardware and the reference alone
-    /// identifies the key.
     ///
     /// # Errors
     ///
@@ -370,6 +395,13 @@ impl HardwareKey {
     /// `reference` must be the bytes [`HardwareKey::reference`] returned,
     /// unchanged. It only opens on the machine, and with the hardware, that
     /// created the key. The reopened key has the same public key and reference.
+    ///
+    /// # Security
+    ///
+    /// Opening does not authenticate the caller and performs no user-presence
+    /// check. Treat the reference as untrusted input: malformed bytes fail with
+    /// [`Error::Failed`]. A reference that works grants signing ability to
+    /// anyone who can use this machine's hardware as the same user.
     ///
     /// # Errors
     ///
@@ -419,10 +451,14 @@ impl HardwareKey {
     /// with [`HardwareKey::open`] and removed with [`delete`].
     ///
     /// Store them verbatim. Don't parse or inspect them, and don't rely on
-    /// their length or format: both differ per platform and may change. They
-    /// are useless off this machine, but anyone holding them who can use this
-    /// machine's key hardware as the same user can sign with the key, so store
-    /// them as carefully as the credential the key protects.
+    /// their length or format: both differ per platform and may change.
+    ///
+    /// # Security
+    ///
+    /// A reference is useless off this machine, but it is bearer-like on it:
+    /// anyone who holds it and can use this machine's key hardware as the same
+    /// user can sign with the key. Store and log it with the same care as the
+    /// credential the key protects.
     pub fn reference(&self) -> &[u8] {
         &self.reference
     }
@@ -454,7 +490,16 @@ impl HardwareKey {
     /// `digest` is the hash itself; this method does not hash it again. The
     /// signature is the ES256 encoding JWS uses, and it verifies against
     /// [`HardwareKey::public_key`] with any P-256 ECDSA verifier that accepts a
-    /// prehashed message. Signing never prompts the user.
+    /// prehashed message.
+    ///
+    /// # Security
+    ///
+    /// Signing is silent: there is no biometric, PIN, password or touch
+    /// confirmation. Any code running as the same user with this handle can
+    /// ask for a signature, so authenticate and authorise the request before
+    /// calling this. `digest` is signed as given; this method does not hash or
+    /// check it, and signing an attacker-chosen digest can authorise actions
+    /// you did not intend.
     ///
     /// # Errors
     ///
@@ -495,6 +540,13 @@ impl HardwareKey {
 /// the TPM until it is deleted, so call `delete` on every platform.
 ///
 /// Any open [`HardwareKey`] for the key should be dropped first.
+///
+/// # Security
+///
+/// Deletion is irreversible. After it succeeds the reference cannot be
+/// reopened or recovered; existing signatures remain verifiable with the
+/// public key. On Windows, failure to delete leaves the key persisted in the
+/// TPM.
 ///
 /// # Errors
 ///
