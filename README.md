@@ -1,9 +1,23 @@
-# keygu
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <img src="assets/logo-light.svg" alt="keygu logo" width="150">
+  </picture>
 
-[![crates.io](https://img.shields.io/crates/v/keygu.svg)](https://crates.io/crates/keygu)
-[![docs.rs](https://docs.rs/keygu/badge.svg)](https://docs.rs/keygu)
+  <h1>keygu</h1>
 
-Hardware-held P-256 signing keys for Rust: the Secure Enclave on macOS and TPM 2.0 on Windows and Linux.
+  <p><strong>Hardware-held P-256 signing keys for Rust: the Secure Enclave on macOS and TPM 2.0 on Windows and Linux.</strong></p>
+
+  <p>
+    <a href="https://github.com/specta-rs/keygu/actions/workflows/ci.yml"><img src="https://github.com/specta-rs/keygu/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+    <a href="https://crates.io/crates/keygu"><img src="https://img.shields.io/crates/v/keygu?style=flat-square" alt="crates.io"></a>
+    <a href="https://docs.rs/keygu"><img src="https://img.shields.io/badge/docs-latest-blue.svg?style=flat-square" alt="docs.rs"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/crates/l/keygu?style=flat-square" alt="MIT license"></a>
+    <img src="https://img.shields.io/badge/MSRV-1.88-blue?style=flat-square" alt="MSRV 1.88">
+  </p>
+</div>
+
+<br>
 
 `keygu` creates an ECDSA P-256 key inside the machine's key hardware, gives you an opaque reference to store, and signs SHA-256 digests with it. The private key never leaves the hardware, so a stolen config file or credential store is useless on another machine. It was built for [DPoP](https://www.rfc-editor.org/rfc/rfc9449) proof-of-possession keys and works for any ES256 signature over a digest you compute.
 

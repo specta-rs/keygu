@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="keygu-title">
+  <title id="keygu-title">keygu</title>
+  <polygon points="64,18 103.84,41 103.84,87 64,110 24.16,87 24.16,41" fill="none" stroke="#F2F2F2" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M49.28,55.5L36.29,48" stroke="#F2F2F2" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="36.29" cy="48" r="5.5" fill="#F2F2F2"/>
+  <path d="M78.72,55.5L91.71,48" stroke="#F2F2F2" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="91.71" cy="48" r="5.5" fill="#F2F2F2"/>
+  <path d="M64,81L64,96" stroke="#F2F2F2" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="64" cy="96" r="5.5" fill="#F2F2F2"/>
+  <circle cx="64" cy="64" r="9" fill="none" stroke="#6D5DFC" stroke-width="6"/>
+</svg>
