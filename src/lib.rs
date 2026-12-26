@@ -131,6 +131,14 @@
 //! [`lifecycle`]: https://github.com/specta-rs/keygu/blob/main/examples/lifecycle.rs
 //! [`capabilities`]: https://github.com/specta-rs/keygu/blob/main/examples/capabilities.rs
 //! [`persist`]: https://github.com/specta-rs/keygu/blob/main/examples/persist.rs
+#![cfg_attr(
+    docsrs,
+    doc(
+        html_logo_url = "https://github.com/specta-rs/keygu/raw/main/assets/logo-light.svg",
+        html_favicon_url = "https://github.com/specta-rs/keygu/raw/main/assets/logo-light.svg"
+    )
+)]
+
 use std::fmt;
 
 use p256::ecdsa::Signature;
